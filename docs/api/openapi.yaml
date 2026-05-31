@@ -1,0 +1,848 @@
+openapi: "3.0.3"
+info:
+  title: MoneyFlow API
+  version: "1.0.0"
+  description: Personal finance super app API for Indonesia
+
+servers:
+  - url: https://api.moneyflow.id/v1
+    description: Production
+  - url: https://staging-api.moneyflow.id/v1
+    description: Staging
+  - url: http://localhost:8080/v1
+    description: Local development
+
+security:
+  - bearerAuth: []
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }
+
+    Pagination:
+      type: object
+      properties:
+        page: { type: integer }
+        limit: { type: integer }
+        total: { type: integer }
+        total_pages: { type: integer }
+
+    User:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        name: { type: string }
+        avatar_url: { type: string, nullable: true }
+        language: { type: string, enum: [id, en] }
+        currency: { type: string, example: IDR }
+        subscription_tier: { type: string, enum: [free, premium] }
+        created_at: { type: string, format: date-time }
+
+    AuthResponse:
+      type: object
+      properties:
+        access_token: { type: string }
+        refresh_token: { type: string }
+        expires_in: { type: integer }
+        user: { $ref: '#/components/schemas/User' }
+
+    Account:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        user_id: { type: string, format: uuid }
+        name: { type: string }
+        type: { type: string, enum: [bank, ewallet, cash, credit_card, investment, loan] }
+        balance: { type: number }
+        currency: { type: string }
+        provider: { type: string, nullable: true }
+        is_connected: { type: boolean }
+        is_archived: { type: boolean }
+        last_synced_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+
+    Category:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        type: { type: string, enum: [income, expense, both] }
+        icon: { type: string }
+        color: { type: string }
+        parent_id: { type: string, format: uuid, nullable: true }
+        is_system: { type: boolean }
+
+    Transaction:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        account_id: { type: string, format: uuid }
+        account_name: { type: string }
+        category_id: { type: string, format: uuid }
+        category_name: { type: string }
+        category_icon: { type: string }
+        type: { type: string, enum: [income, expense, transfer] }
+        amount: { type: number }
+        currency: { type: string }
+        note: { type: string, nullable: true }
+        date: { type: string, format: date }
+        is_recurring: { type: boolean }
+        duplicate_warning: { type: string, nullable: true }
+        splits:
+          type: array
+          nullable: true
+          items:
+            type: object
+            properties:
+              amount: { type: number }
+              category_id: { type: string, format: uuid }
+              category_name: { type: string }
+              note: { type: string, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    Budget:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        category_id: { type: string, format: uuid }
+        category_name: { type: string }
+        category_icon: { type: string }
+        amount: { type: number }
+        spent: { type: number }
+        remaining: { type: number }
+        percentage: { type: number }
+        period_month: { type: integer }
+        period_year: { type: integer }
+        days_remaining_in_period: { type: integer }
+        alert_50: { type: boolean }
+        alert_80: { type: boolean }
+        alert_100: { type: boolean }
+        rollover: { type: boolean }
+
+    Goal:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        icon: { type: string }
+        target_amount: { type: number }
+        current_amount: { type: number }
+        target_date: { type: string, format: date }
+        linked_account_id: { type: string, format: uuid, nullable: true }
+        status: { type: string, enum: [active, completed, archived, expired] }
+        monthly_required: { type: number }
+        weekly_required: { type: number }
+        on_track_status: { type: string, enum: [on_track, ahead, behind] }
+        days_remaining: { type: integer }
+        percentage: { type: number }
+        created_at: { type: string, format: date-time }
+        completed_at: { type: string, format: date-time, nullable: true }
+
+    Notification:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        type: { type: string }
+        title: { type: string }
+        body: { type: string }
+        payload: { type: object, additionalProperties: true }
+        read_at: { type: string, format: date-time, nullable: true }
+        sent_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+
+paths:
+  /auth/register:
+    post:
+      tags: [Auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, name]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, minLength: 8 }
+                name: { type: string }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/AuthResponse' } } } }
+        '400': { content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '409': { content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string }
+                password: { type: string }
+      responses:
+        '200': { content: { application/json: { schema: { $ref: '#/components/schemas/AuthResponse' } } } }
+        '401': { content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+
+  /auth/apple:
+    post:
+      tags: [Auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [identity_token]
+              properties:
+                identity_token: { type: string }
+                name: { type: string, nullable: true }
+      responses:
+        '200': { content: { application/json: { schema: { $ref: '#/components/schemas/AuthResponse' } } } }
+
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token]
+              properties:
+                refresh_token: { type: string }
+      responses:
+        '200': { content: { application/json: { schema: { $ref: '#/components/schemas/AuthResponse' } } } }
+        '401': { content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+
+  /auth/logout:
+    delete:
+      tags: [Auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token]
+              properties:
+                refresh_token: { type: string }
+      responses:
+        '204': { description: Logged out }
+
+  /accounts:
+    get:
+      tags: [Accounts]
+      parameters:
+        - { name: include_archived, in: query, schema: { type: boolean, default: false } }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Account' } }
+                  net_worth: { type: number }
+    post:
+      tags: [Accounts]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, type, balance]
+              properties:
+                name: { type: string }
+                type: { type: string, enum: [bank, ewallet, cash, credit_card, investment, loan] }
+                balance: { type: number }
+                currency: { type: string, default: IDR }
+                provider: { type: string, nullable: true }
+      responses:
+        '201': { content: { application/json: { schema: { $ref: '#/components/schemas/Account' } } } }
+        '403': { content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+
+  /accounts/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Accounts]
+      responses:
+        '200': { content: { application/json: { schema: { $ref: '#/components/schemas/Account' } } } }
+    patch:
+      tags: [Accounts]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                is_archived: { type: boolean }
+      responses:
+        '200': { content: { application/json: { schema: { $ref: '#/components/schemas/Account' } } } }
+    delete:
+      tags: [Accounts]
+      responses:
+        '204': { description: Deleted }
+        '409': { content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+
+  /transactions:
+    get:
+      tags: [Transactions]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: limit, in: query, schema: { type: integer, default: 20, maximum: 100 } }
+        - { name: sort, in: query, schema: { type: string, default: date } }
+        - { name: order, in: query, schema: { type: string, enum: [asc, desc], default: desc } }
+        - { name: date_from, in: query, schema: { type: string, format: date } }
+        - { name: date_to, in: query, schema: { type: string, format: date } }
+        - { name: category_ids, in: query, schema: { type: string } }
+        - { name: account_ids, in: query, schema: { type: string } }
+        - { name: type, in: query, schema: { type: string, enum: [income, expense, transfer] } }
+        - { name: q, in: query, schema: { type: string } }
+        - { name: amount_min, in: query, schema: { type: number } }
+        - { name: amount_max, in: query, schema: { type: number } }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Transaction' } }
+                  pagination: { $ref: '#/components/schemas/Pagination' }
+    post:
+      tags: [Transactions]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, amount, category_id, account_id, date]
+              properties:
+                type: { type: string, enum: [income, expense, transfer] }
+                amount: { type: number, minimum: 0.01 }
+                currency: { type: string, default: IDR }
+                category_id: { type: string, format: uuid }
+                account_id: { type: string, format: uuid }
+                to_account_id: { type: string, format: uuid, nullable: true }
+                date: { type: string, format: date }
+                note: { type: string }
+                is_recurring: { type: boolean, default: false }
+                recurring_frequency: { type: string, enum: [daily, weekly, monthly, yearly], nullable: true }
+                splits:
+                  type: array
+                  nullable: true
+                  items:
+                    type: object
+                    required: [amount, category_id]
+                    properties:
+                      amount: { type: number }
+                      category_id: { type: string, format: uuid }
+                      note: { type: string }
+      responses:
+        '201': { content: { application/json: { schema: { $ref: '#/components/schemas/Transaction' } } } }
+
+  /transactions/import:
+    post:
+      tags: [Transactions]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, account_id]
+              properties:
+                file: { type: string, format: binary }
+                account_id: { type: string, format: uuid }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  imported: { type: integer }
+                  duplicates_skipped: { type: integer }
+                  errors: { type: array, items: { type: string } }
+
+  /transactions/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Transactions]
+      responses:
+        '200': { content: { application/json: { schema: { $ref: '#/components/schemas/Transaction' } } } }
+    patch:
+      tags: [Transactions]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                category_id: { type: string, format: uuid }
+                note: { type: string }
+                date: { type: string, format: date }
+      responses:
+        '200': { content: { application/json: { schema: { $ref: '#/components/schemas/Transaction' } } } }
+    delete:
+      tags: [Transactions]
+      responses:
+        '204': { description: Deleted }
+
+  /categories:
+    get:
+      tags: [Categories]
+      parameters:
+        - { name: type, in: query, schema: { type: string, enum: [income, expense, both] } }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Category' } }
+    post:
+      tags: [Categories]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, type, icon, color]
+              properties:
+                name: { type: string }
+                type: { type: string, enum: [income, expense, both] }
+                icon: { type: string }
+                color: { type: string }
+                parent_id: { type: string, format: uuid, nullable: true }
+      responses:
+        '201': { content: { application/json: { schema: { $ref: '#/components/schemas/Category' } } } }
+        '403': { content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+
+  /budgets:
+    get:
+      tags: [Budgets]
+      parameters:
+        - { name: month, in: query, schema: { type: integer } }
+        - { name: year, in: query, schema: { type: integer } }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Budget' } }
+                  total_budgeted: { type: number }
+                  total_spent: { type: number }
+                  total_remaining: { type: number }
+    post:
+      tags: [Budgets]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [category_id, amount, period_month, period_year]
+              properties:
+                category_id: { type: string, format: uuid }
+                amount: { type: number, minimum: 0.01 }
+                period_month: { type: integer, minimum: 1, maximum: 12 }
+                period_year: { type: integer }
+                alert_50: { type: boolean, default: false }
+                alert_80: { type: boolean, default: true }
+                alert_100: { type: boolean, default: true }
+                rollover: { type: boolean, default: false }
+      responses:
+        '201': { content: { application/json: { schema: { $ref: '#/components/schemas/Budget' } } } }
+
+  /budgets/suggest:
+    get:
+      tags: [Budgets]
+      parameters:
+        - { name: category_id, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  suggested_amount: { type: number }
+                  based_on_months: { type: integer }
+                  average_monthly_spend: { type: number }
+
+  /budgets/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Budgets]
+      responses:
+        '200': { content: { application/json: { schema: { $ref: '#/components/schemas/Budget' } } } }
+    patch:
+      tags: [Budgets]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                amount: { type: number }
+                alert_50: { type: boolean }
+                alert_80: { type: boolean }
+                alert_100: { type: boolean }
+                rollover: { type: boolean }
+      responses:
+        '200': { content: { application/json: { schema: { $ref: '#/components/schemas/Budget' } } } }
+    delete:
+      tags: [Budgets]
+      responses:
+        '204': { description: Deleted }
+
+  /goals:
+    get:
+      tags: [Goals]
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  active: { type: array, items: { $ref: '#/components/schemas/Goal' } }
+                  completed: { type: array, items: { $ref: '#/components/schemas/Goal' } }
+    post:
+      tags: [Goals]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, target_amount, target_date]
+              properties:
+                name: { type: string }
+                icon: { type: string }
+                target_amount: { type: number, minimum: 0.01 }
+                target_date: { type: string, format: date }
+                linked_account_id: { type: string, format: uuid, nullable: true }
+      responses:
+        '201': { content: { application/json: { schema: { $ref: '#/components/schemas/Goal' } } } }
+        '400': { content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '403': { content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+
+  /goals/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Goals]
+      responses:
+        '200': { content: { application/json: { schema: { $ref: '#/components/schemas/Goal' } } } }
+    patch:
+      tags: [Goals]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                icon: { type: string }
+                target_amount: { type: number }
+                target_date: { type: string, format: date }
+                linked_account_id: { type: string, format: uuid, nullable: true }
+      responses:
+        '200': { content: { application/json: { schema: { $ref: '#/components/schemas/Goal' } } } }
+    delete:
+      tags: [Goals]
+      responses:
+        '204': { description: Deleted }
+
+  /goals/{id}/deposit:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Goals]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount]
+              properties:
+                amount: { type: number, minimum: 0.01 }
+                note: { type: string }
+      responses:
+        '200': { content: { application/json: { schema: { $ref: '#/components/schemas/Goal' } } } }
+
+  /analytics/spending:
+    get:
+      tags: [Analytics]
+      parameters:
+        - { name: preset, in: query, schema: { type: string, enum: [current_month, last_3_months, last_6_months, last_year, custom] } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        category_id: { type: string, format: uuid }
+                        category_name: { type: string }
+                        category_icon: { type: string }
+                        category_color: { type: string }
+                        total: { type: number }
+                        percentage: { type: number }
+                  total_expense: { type: number }
+                  period_from: { type: string, format: date }
+                  period_to: { type: string, format: date }
+
+  /analytics/income-expense:
+    get:
+      tags: [Analytics]
+      parameters:
+        - { name: preset, in: query, schema: { type: string } }
+        - { name: granularity, in: query, schema: { type: string, enum: [week, month], default: week } }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  periods:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        label: { type: string }
+                        income: { type: number }
+                        expense: { type: number }
+                        net: { type: number }
+                  granularity: { type: string }
+                  total_income: { type: number }
+                  total_expense: { type: number }
+                  total_net: { type: number }
+
+  /analytics/cashflow:
+    get:
+      tags: [Analytics]
+      parameters:
+        - { name: preset, in: query, schema: { type: string } }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  points:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        date: { type: string, format: date }
+                        income: { type: number }
+                        expense: { type: number }
+                        net: { type: number }
+                        cumulative_net: { type: number }
+
+  /analytics/net-worth:
+    get:
+      tags: [Analytics]
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  points:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        date: { type: string, format: date }
+                        total_balance: { type: number }
+                  current_net_worth: { type: number }
+
+  /analytics/savings-rate:
+    get:
+      tags: [Analytics]
+      parameters:
+        - { name: preset, in: query, schema: { type: string } }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  rate: { type: number }
+                  income: { type: number }
+                  expense: { type: number }
+                  net: { type: number }
+                  period_from: { type: string, format: date }
+                  period_to: { type: string, format: date }
+
+  /notifications:
+    get:
+      tags: [Notifications]
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, default: 50 } }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Notification' } }
+                  unread_count: { type: integer }
+
+  /notifications/{id}/read:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      tags: [Notifications]
+      responses:
+        '204': { description: Marked read }
+
+  /notifications/read-all:
+    patch:
+      tags: [Notifications]
+      responses:
+        '204': { description: All marked read }
+
+  /notifications/device-token:
+    post:
+      tags: [Notifications]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, platform]
+              properties:
+                token: { type: string }
+                platform: { type: string, enum: [ios, android] }
+      responses:
+        '204': { description: Registered }
+    delete:
+      tags: [Notifications]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string }
+      responses:
+        '204': { description: Removed }
+
+  /user/profile:
+    get:
+      tags: [User]
+      responses:
+        '200': { content: { application/json: { schema: { $ref: '#/components/schemas/User' } } } }
+    patch:
+      tags: [User]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                avatar_url: { type: string }
+                language: { type: string, enum: [id, en] }
+                currency: { type: string }
+      responses:
+        '200': { content: { application/json: { schema: { $ref: '#/components/schemas/User' } } } }
+
+  /user/account:
+    delete:
+      tags: [User]
+      responses:
+        '204': { description: Deletion scheduled }
+
+  /subscription:
+    get:
+      tags: [Subscription]
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  plan: { type: string, enum: [free, premium, annual] }
+                  status: { type: string, enum: [active, cancelled, expired] }
+                  expires_at: { type: string, format: date-time, nullable: true }
+
+  /subscription/upgrade:
+    post:
+      tags: [Subscription]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [receipt_data, product_id]
+              properties:
+                receipt_data: { type: string }
+                product_id: { type: string }
+      responses:
+        '200': { description: Upgraded }
+
+  /subscription/cancel:
+    post:
+      tags: [Subscription]
+      responses:
+        '200': { description: Cancellation scheduled }
