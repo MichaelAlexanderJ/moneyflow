@@ -1,0 +1,38 @@
+# Go
+backend/bin/
+backend/*.exe
+backend/vendor/
+backend/keys/*.pem
+backend/keys/*.p8
+
+# Environment
+.env
+.env.local
+backend/.env
+
+# Terraform
+infra/terraform/.terraform/
+infra/terraform/*.tfstate
+infra/terraform/*.tfstate.backup
+**/.terraform.lock.hcl
+
+# iOS / Xcode
+ios/*.xcworkspace
+ios/Pods/
+ios/DerivedData/
+ios/*.ipa
+ios/*.dSYM.zip
+ios/*.dSYM
+ios/fastlane/report.xml
+ios/fastlane/screenshots
+ios/fastlane/test_output
+
+# macOS
+.DS_Store
+**/.DS_Store
+
+# VSCode
+.vscode/
+
+# Logs
+*.log
